@@ -17,7 +17,7 @@
     </div>
   </header>
   <main>
-    <p class="note">Play opens the HTML game through jsDelivr, which serves it as a web page. Download opens the GitHub file page; use its Raw/Download button to save the HTML.</p>
+    <p class="note">Play opens the game as a webpage in a new tab. Download downloads the original HTML file from GitHub.</p>
     <div id="status" role="status" aria-live="polite">Loading game choices…</div>
     <div id="grid"></div>
   </main>
@@ -53,17 +53,20 @@
         const actions=document.createElement('div');
         actions.className='actions';
 
+        // jsDelivr serves the .html file with an HTML content type, so the browser
+        // renders the game instead of showing the raw source text.
         const play=document.createElement('a');
         play.className='action';
-        play.textContent='Play in new tab';
+        play.textContent='Play';
         play.href=`https://cdn.jsdelivr.net/gh/${owner}/${repo}@${branch}/${encodedPath(game.path)}`;
         play.target='_blank';
         play.rel='noopener noreferrer';
 
+        // GitHub's raw endpoint with download=1 returns the file as a download.
         const download=document.createElement('a');
         download.className='action download';
-        download.textContent='GitHub download page';
-        download.href=`https://github.com/${owner}/${repo}/blob/${branch}/${encodedPath(game.path)}`;
+        download.textContent='Download HTML';
+        download.href=`https://github.com/${owner}/${repo}/raw/refs/heads/${branch}/${encodedPath(game.path)}?download=1`;
         download.target='_blank';
         download.rel='noopener noreferrer';
 
