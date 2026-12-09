@@ -23,10 +23,11 @@
   <div id="player">
     <div id="playerbar">
       <strong id="gametitle"></strong>
+      <button id="openTab" type="button">Open in Tab</button>
       <button id="fullscreen" type="button">Fullscreen</button>
       <button id="close" type="button">Close</button>
     </div>
-    <iframe id="frame" title="Game" sandbox="allow-scripts allow-forms allow-pointer-lock allow-downloads allow-modals allow-popups" allow="fullscreen; gamepad"></iframe>
+    <iframe id="frame" title="Game" sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock allow-downloads allow-modals allow-popups allow-popups-to-escape-sandbox" allow="fullscreen; gamepad" referrerpolicy="no-referrer"></iframe>
   </div>
   <script>
     const owner='ffReantLP';
@@ -39,6 +40,8 @@
     const frame=document.getElementById('frame');
     const title=document.getElementById('gametitle');
     let games=[];
+    let activeGameUrl='';
+    let playTimeout;
 
     function gameName(file){
       return file.replace(/^offline\//,'').replace(/\.(html?|HTML?)$/,'').replace(/[-_]+/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
@@ -76,17 +79,14 @@
       try{
         let entries;
         try{
-          // The contents endpoint returns the files directly; no pagination loop is needed for this folder.
           entries=await getJson(`https://api.github.com/repos/${owner}/${repo}/contents/offline?ref=${branch}`);
           if(!Array.isArray(entries)) throw new Error('Unexpected folder response');
-          entries=entries.filter(item=>item.type==='file'&&/\.html?$/i.test(item.name));
-          games=entries.map(item=>({path:'offline/'+item.name,name:gameName(item.name)}));
+          games=entries.filter(item=>item.type==='file'&&/\.html?$/i.test(item.name))
+            .map(item=>({path:'offline/'+item.name,name:gameName(item.name)}));
         }catch(contentsError){
-          // Fallback to the repository tree endpoint if the folder listing is unavailable.
           const data=await getJson(`https://api.github.com/repos/${owner}/${repo}/git/trees/${branch}?recursive=1`,20000);
           if(!Array.isArray(data.tree)) throw contentsError;
-          games=data.tree
-            .filter(item=>item.type==='blob'&&/^offline\/[^/]+\.html?$/i.test(item.path))
+          games=data.tree.filter(item=>item.type==='blob'&&/^offline\/[^/]+\.html?$/i.test(item.path))
             .map(item=>({path:item.path,name:gameName(item.path)}));
         }
         games.sort((a,b)=>a.name.localeCompare(b.name));
@@ -97,30 +97,41 @@
       }
     }
 
-    async function play(game){
-      status.textContent='Loading '+game.name+'...';
-      try{
-        const url='https://raw.githubusercontent.com/'+owner+'/'+repo+'/'+branch+'/'+game.path;
-        const response=await fetch(url);
-        if(!response.ok) throw new Error('Could not load game ('+response.status+')');
-        let html=await response.text();
-        const base='https://raw.githubusercontent.com/'+owner+'/'+repo+'/'+branch+'/offline/';
-        const baseTag='<base href="'+base+'">';
-        if(/<head\b[^>]*>/i.test(html)) html=html.replace(/<head\b[^>]*>/i,m=>m+baseTag);
-        else html='<!doctype html><html><head>'+baseTag+'</head><body>'+html+'</body></html>';
-        title.textContent=game.name;
-        frame.srcdoc=html;
-        player.classList.add('active');
-        status.textContent=game.name+' loaded';
-      }catch(error){
-        status.textContent=error.message;
-      }
+    function play(game){
+      clearTimeout(playTimeout);
+      title.textContent=game.name;
+      status.textContent='Loading '+game.name+'…';
+
+      // Navigate the iframe to the hosted file itself instead of injecting its HTML.
+      // This preserves the document URL and allows relative game assets to resolve.
+      const encodedPath=game.path.split('/').map(encodeURIComponent).join('/');
+      activeGameUrl=`https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${encodedPath}`;
+      frame.src=activeGameUrl;
+      player.classList.add('active');
+
+      let reported=false;
+      frame.onload=()=>{
+        if(reported) return;
+        reported=true;
+        clearTimeout(playTimeout);
+        status.textContent=game.name+' loaded. If the game area is blank, use Open in Tab.';
+      };
+      playTimeout=setTimeout(()=>{
+        if(!reported) status.textContent=game.name+' is taking a while to load. Try Open in Tab if it stays blank.';
+      },15000);
     }
 
     search.addEventListener('input',render);
-    document.getElementById('close').onclick=()=>{frame.srcdoc='';player.classList.remove('active')};
+    document.getElementById('close').onclick=()=>{
+      clearTimeout(playTimeout);
+      frame.removeAttribute('src');
+      frame.src='about:blank';
+      player.classList.remove('active');
+      activeGameUrl='';
+    };
     document.getElementById('fullscreen').onclick=async()=>{try{await frame.requestFullscreen()}catch(e){}};
-    document.getElementById('loadAll').onclick=()=>{search.value='';render();document.getElementById('grid').scrollIntoView({behavior:'smooth'})};
+    document.getElementById('openTab').onclick=()=>{if(activeGameUrl)window.open(activeGameUrl,'_blank','noopener,noreferrer')};
+    document.getElementById('loadAll').onclick=()=>{search.value='';render();grid.scrollIntoView({behavior:'smooth'})};
     loadCatalog();
   </script>
 </body>
