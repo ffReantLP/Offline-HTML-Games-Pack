@@ -27,7 +27,7 @@
       <button id="fullscreen" type="button">Fullscreen</button>
       <button id="close" type="button">Close</button>
     </div>
-    <iframe id="frame" title="Game" sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock allow-downloads allow-modals allow-popups allow-popups-to-escape-sandbox" allow="fullscreen; gamepad" referrerpolicy="no-referrer"></iframe>
+    <iframe id="frame" title="Game" sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock allow-downloads allow-modals allow-popups allow-popups-to-escape-sandbox" allow="fullscreen; gamepad"></iframe>
   </div>
   <script>
     const owner='ffReantLP';
@@ -41,10 +41,12 @@
     const title=document.getElementById('gametitle');
     let games=[];
     let activeGameUrl='';
-    let playTimeout;
+    let loadTimer;
 
     function gameName(file){
-      return file.replace(/^offline\//,'').replace(/\.(html?|HTML?)$/,'').replace(/[-_]+/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
+      const name=file.replace(/^offline\//,'').replace(/\.(html?|HTML?)$/,'');
+      if(name.toLowerCase()==='1v1.lol') return 'Local 1v1 Arena';
+      return name.replace(/[-_]+/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
     }
 
     function render(){
@@ -98,32 +100,25 @@
     }
 
     function play(game){
-      clearTimeout(playTimeout);
+      clearTimeout(loadTimer);
       title.textContent=game.name;
       status.textContent='Loading '+game.name+'…';
-
-      // Navigate the iframe to the hosted file itself instead of injecting its HTML.
-      // This preserves the document URL and allows relative game assets to resolve.
       const encodedPath=game.path.split('/').map(encodeURIComponent).join('/');
-      activeGameUrl=`https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${encodedPath}`;
+      activeGameUrl=`https://cdn.jsdelivr.net/gh/${owner}/${repo}@${branch}/${encodedPath}`;
+      frame.onload=()=>{
+        clearTimeout(loadTimer);
+        status.textContent=game.name+' loaded';
+      };
       frame.src=activeGameUrl;
       player.classList.add('active');
-
-      let reported=false;
-      frame.onload=()=>{
-        if(reported) return;
-        reported=true;
-        clearTimeout(playTimeout);
-        status.textContent=game.name+' loaded. If the game area is blank, use Open in Tab.';
-      };
-      playTimeout=setTimeout(()=>{
-        if(!reported) status.textContent=game.name+' is taking a while to load. Try Open in Tab if it stays blank.';
+      loadTimer=setTimeout(()=>{
+        status.textContent=game.name+' is taking longer than expected. Use Open in Tab if the frame stays blank.';
       },15000);
     }
 
     search.addEventListener('input',render);
     document.getElementById('close').onclick=()=>{
-      clearTimeout(playTimeout);
+      clearTimeout(loadTimer);
       frame.removeAttribute('src');
       frame.src='about:blank';
       player.classList.remove('active');
