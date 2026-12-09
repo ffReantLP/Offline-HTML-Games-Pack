@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>PlayHub</title>
   <style>
-    :root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0b1020;color:#fff;font-family:system-ui,Arial,sans-serif}header,main{max-width:1100px;margin:auto;padding:20px}.toolbar{display:flex;gap:10px}.toolbar input{flex:1;padding:12px;border:1px solid #39445f;border-radius:10px;background:#11182a;color:#fff;font-size:16px}.toolbar button{padding:12px 16px;border:0;border-radius:10px;background:#6d50d8;color:#fff;font-weight:700;cursor:pointer}#status{margin:12px 0;color:#bbc5df}#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}button.card{min-height:110px;padding:14px;border:1px solid #303b58;border-radius:12px;background:#151b30;color:#fff;text-align:left;font-size:16px;font-weight:700;cursor:pointer}button.card:hover{border-color:#8b5cf6;background:#1b2340}#player{display:none;position:fixed;inset:0;background:#000;z-index:1000}#player.active{display:block}#playerbar{height:44px;display:flex;align-items:center;gap:8px;padding:6px;background:#17132e}#playerbar strong{flex:1;padding-left:8px}#playerbar button{height:32px;padding:0 12px;border:0;border-radius:7px;background:#3b4560;color:#fff;font-weight:700;cursor:pointer}#frame{width:100%;height:calc(100% - 44px);border:0;background:#fff}
+    :root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0b1020;color:#fff;font-family:system-ui,Arial,sans-serif}header,main{max-width:1100px;margin:auto;padding:20px}.toolbar{display:flex;gap:10px}.toolbar input{flex:1;padding:12px;border:1px solid #39445f;border-radius:10px;background:#11182a;color:#fff;font-size:16px}.toolbar button,.action{padding:10px 13px;border:0;border-radius:9px;background:#6d50d8;color:#fff;font:inherit;font-size:14px;font-weight:700;text-decoration:none;cursor:pointer}.toolbar button:hover,.action:hover{filter:brightness(1.15)}#status{margin:12px 0;color:#bbc5df}#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}.card{min-height:130px;padding:14px;border:1px solid #303b58;border-radius:12px;background:#151b30;color:#fff}.card h2{margin:0 0 14px;font-size:17px}.actions{display:flex;flex-wrap:wrap;gap:8px}.action.download{background:#34415d}.note{color:#bbc5df;font-size:14px;margin:12px 0 20px}
   </style>
 </head>
 <body>
@@ -13,22 +13,14 @@
     <h1>PlayHub</h1>
     <div class="toolbar">
       <input id="search" type="search" placeholder="Search games" aria-label="Search games">
-      <button id="loadAll" type="button">Load All Games</button>
+      <button id="loadAll" type="button">Show All Games</button>
     </div>
   </header>
   <main>
+    <p class="note">Choose Play to open the game in its own tab. Choose Download HTML to save its single-file game.</p>
     <div id="status" role="status" aria-live="polite">Loading game choices...</div>
     <div id="grid"></div>
   </main>
-  <div id="player">
-    <div id="playerbar">
-      <strong id="gametitle"></strong>
-      <button id="openTab" type="button">Open in Tab</button>
-      <button id="fullscreen" type="button">Fullscreen</button>
-      <button id="close" type="button">Close</button>
-    </div>
-    <iframe id="frame" title="Game" sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock allow-downloads allow-modals allow-popups allow-popups-to-escape-sandbox" allow="fullscreen; gamepad"></iframe>
-  </div>
   <script>
     const owner='ffReantLP';
     const repo='Offline-HTML-Games-Pack';
@@ -36,17 +28,16 @@
     const status=document.getElementById('status');
     const grid=document.getElementById('grid');
     const search=document.getElementById('search');
-    const player=document.getElementById('player');
-    const frame=document.getElementById('frame');
-    const title=document.getElementById('gametitle');
     let games=[];
-    let activeGameUrl='';
-    let loadTimer;
 
     function gameName(file){
       const name=file.replace(/^offline\//,'').replace(/\.(html?|HTML?)$/,'');
       if(name.toLowerCase()==='1v1.lol') return 'Local 1v1 Arena';
       return name.replace(/[-_]+/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
+    }
+
+    function encodedPath(path){
+      return path.split('/').map(encodeURIComponent).join('/');
     }
 
     function render(){
@@ -55,12 +46,32 @@
       const shown=games.filter(g=>g.name.toLowerCase().includes(q));
       status.textContent=shown.length+' game'+(shown.length===1?'':'s')+' available';
       for(const game of shown){
-        const button=document.createElement('button');
-        button.type='button';
-        button.className='card';
-        button.textContent=game.name;
-        button.onclick=()=>play(game);
-        grid.appendChild(button);
+        const card=document.createElement('article');
+        card.className='card';
+        const heading=document.createElement('h2');
+        heading.textContent=game.name;
+        const actions=document.createElement('div');
+        actions.className='actions';
+
+        // Open as a top-level page: games that reject iframes can still run,
+        // and their relative URLs resolve against the game's own URL.
+        const play=document.createElement('a');
+        play.className='action';
+        play.textContent='Play in new tab';
+        play.href=`https://cdn.jsdelivr.net/gh/${owner}/${repo}@${branch}/${encodedPath(game.path)}`;
+        play.target='_blank';
+        play.rel='noopener noreferrer';
+
+        const download=document.createElement('a');
+        download.className='action download';
+        download.textContent='Download HTML';
+        download.href=`https://github.com/${owner}/${repo}/raw/refs/heads/${branch}/${encodedPath(game.path)}?download=1`;
+        download.target='_blank';
+        download.rel='noopener noreferrer';
+
+        actions.append(play,download);
+        card.append(heading,actions);
+        grid.append(card);
       }
     }
 
@@ -99,33 +110,7 @@
       }
     }
 
-    function play(game){
-      clearTimeout(loadTimer);
-      title.textContent=game.name;
-      status.textContent='Loading '+game.name+'…';
-      const encodedPath=game.path.split('/').map(encodeURIComponent).join('/');
-      activeGameUrl=`https://cdn.jsdelivr.net/gh/${owner}/${repo}@${branch}/${encodedPath}`;
-      frame.onload=()=>{
-        clearTimeout(loadTimer);
-        status.textContent=game.name+' loaded';
-      };
-      frame.src=activeGameUrl;
-      player.classList.add('active');
-      loadTimer=setTimeout(()=>{
-        status.textContent=game.name+' is taking longer than expected. Use Open in Tab if the frame stays blank.';
-      },15000);
-    }
-
     search.addEventListener('input',render);
-    document.getElementById('close').onclick=()=>{
-      clearTimeout(loadTimer);
-      frame.removeAttribute('src');
-      frame.src='about:blank';
-      player.classList.remove('active');
-      activeGameUrl='';
-    };
-    document.getElementById('fullscreen').onclick=async()=>{try{await frame.requestFullscreen()}catch(e){}};
-    document.getElementById('openTab').onclick=()=>{if(activeGameUrl)window.open(activeGameUrl,'_blank','noopener,noreferrer')};
     document.getElementById('loadAll').onclick=()=>{search.value='';render();grid.scrollIntoView({behavior:'smooth'})};
     loadCatalog();
   </script>
