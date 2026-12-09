@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>PlayHub</title>
+  <style>
+    :root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0b1020;color:#fff;font-family:system-ui,Arial,sans-serif}header,main{max-width:1100px;margin:auto;padding:20px}.toolbar{display:flex;gap:10px}.toolbar input{flex:1;padding:12px;border:1px solid #39445f;border-radius:10px;background:#11182a;color:#fff;font-size:16px}.toolbar button{padding:12px 16px;border:0;border-radius:10px;background:#6d50d8;color:#fff;font-weight:700;cursor:pointer}#status{margin:12px 0;color:#bbc5df}#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}button.card{min-height:110px;padding:14px;border:1px solid #303b58;border-radius:12px;background:#151b30;color:#fff;text-align:left;font-size:16px;font-weight:700;cursor:pointer}button.card:hover{border-color:#8b5cf6;background:#1b2340}#player{display:none;position:fixed;inset:0;background:#000;z-index:1000}#player.active{display:block}#playerbar{height:44px;display:flex;align-items:center;gap:8px;padding:6px;background:#17132e}#playerbar strong{flex:1;padding-left:8px}#playerbar button{height:32px;padding:0 12px;border:0;border-radius:7px;background:#3b4560;color:#fff;font-weight:700;cursor:pointer}#frame{width:100%;height:calc(100% - 44px);border:0;background:#fff}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>PlayHub</h1>
+    <div class="toolbar">
+      <input id="search" type="search" placeholder="Search games" aria-label="Search games">
+      <button id="loadAll" type="button">Load All Games</button>
+    </div>
+  </header>
+  <main>
+    <div id="status">Loading game choices...</div>
+    <div id="grid"></div>
+  </main>
+  <div id="player">
+    <div id="playerbar">
+      <strong id="gametitle"></strong>
+      <button id="fullscreen" type="button">Fullscreen</button>
+      <button id="close" type="button">Close</button>
+    </div>
+    <iframe id="frame" title="Game" sandbox="allow-scripts allow-forms allow-pointer-lock allow-downloads allow-modals allow-popups" allow="fullscreen; gamepad"></iframe>
+  </div>
+  <script>
+    const owner='ffReantLP';
+    const repo='Offline-HTML-Games-Pack';
+    const branch='master';
+    const status=document.getElementById('status');
+    const grid=document.getElementById('grid');
+    const search=document.getElementById('search');
+    const player=document.getElementById('player');
+    const frame=document.getElementById('frame');
+    const title=document.getElementById('gametitle');
+    let games=[];
+
+    function gameName(file){
+      return file.replace(/^offline\//,'').replace(/\.(html?|HTML?)$/,'').replace(/[-_]+/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
+    }
+
+    function render(){
+      const q=search.value.trim().toLowerCase();
+      grid.replaceChildren();
+      const shown=games.filter(g=>g.name.toLowerCase().includes(q));
+      status.textContent=shown.length+' game'+(shown.length===1?'':'s')+' available';
+      for(const game of shown){
+        const button=document.createElement('button');
+        button.type='button';
+        button.className='card';
+        button.textContent=game.name;
+        button.onclick=()=>play(game);
+        grid.appendChild(button);
+      }
+    }
+
+    async function loadCatalog(){
+      try{
+        const response=await fetch(`https://api.github.com/repos/${owner}/${repo}/git/trees/${branch}?recursive=1`);
+        if(!response.ok) throw new Error('Could not load game list ('+response.status+')');
+        const data=await response.json();
+        games=(data.tree||[])
+          .filter(item=>item.type==='blob'&&/^offline\/[^/]+\.html?$/i.test(item.path))
+          .map(item=>({path:item.path,name:gameName(item.path)}))
+          .sort((a,b)=>a.name.localeCompare(b.name));
+        render();
+      }catch(error){
+        status.textContent=error.message+' — refresh to try again.';
+      }
+    }
+
+    async function play(game){
+      status.textContent='Loading '+game.name+'...';
+      try{
+        const url='https://raw.githubusercontent.com/'+owner+'/'+repo+'/'+branch+'/'+game.path;
+        const response=await fetch(url);
+        if(!response.ok) throw new Error('Could not load game ('+response.status+')');
+        let html=await response.text();
+        const base='https://raw.githubusercontent.com/'+owner+'/'+repo+'/'+branch+'/offline/';
+        const baseTag='<base href="'+base+'">';
+        if(/<head\b[^>]*>/i.test(html)) html=html.replace(/<head\b[^>]*>/i,m=>m+baseTag);
+        else html='<!doctype html><html><head>'+baseTag+'</head><body>'+html+'</body></html>';
+        title.textContent=game.name;
+        frame.srcdoc=html;
+        player.classList.add('active');
+        status.textContent=game.name+' loaded';
+      }catch(error){
+        status.textContent=error.message;
+      }
+    }
+
+    search.addEventListener('input',render);
+    document.getElementById('close').onclick=()=>{frame.srcdoc='';player.classList.remove('active')};
+    document.getElementById('fullscreen').onclick=async()=>{try{await frame.requestFullscreen()}catch(e){}};
+    document.getElementById('loadAll').onclick=()=>{search.value='';render();document.getElementById('grid').scrollIntoView({behavior:'smooth'})};
+    loadCatalog();
+  </script>
+</body>
+</html>
