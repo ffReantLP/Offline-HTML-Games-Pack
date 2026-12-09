@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>PlayHub</title>
   <style>
-    :root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0b1020;color:#fff;font-family:system-ui,Arial,sans-serif}header,main{max-width:1100px;margin:auto;padding:20px}.toolbar{display:flex;gap:10px}.toolbar input{flex:1;padding:12px;border:1px solid #39445f;border-radius:10px;background:#11182a;color:#fff;font-size:16px}.toolbar button,.action{padding:10px 13px;border:0;border-radius:9px;background:#6d50d8;color:#fff;font:inherit;font-size:14px;font-weight:700;text-decoration:none;cursor:pointer}.toolbar button:hover,.action:hover{filter:brightness(1.15)}#status{margin:12px 0;color:#bbc5df}#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}.card{min-height:130px;padding:14px;border:1px solid #303b58;border-radius:12px;background:#151b30;color:#fff}.card h2{margin:0 0 14px;font-size:17px}.actions{display:flex;flex-wrap:wrap;gap:8px}.action.download{background:#34415d}.note{color:#bbc5df;font-size:14px;margin:12px 0 20px}
+    :root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0b1020;color:#fff;font-family:system-ui,Arial,sans-serif}header,main{max-width:1100px;margin:auto;padding:20px}.toolbar{display:flex;gap:10px}.toolbar input{flex:1;padding:12px;border:1px solid #39445f;border-radius:10px;background:#11182a;color:#fff;font-size:16px}.toolbar button,.action{padding:10px 13px;border:0;border-radius:9px;background:#6d50d8;color:#fff;font:inherit;font-size:14px;font-weight:700;text-decoration:none;cursor:pointer}.toolbar button:hover,.action:hover{filter:brightness(1.15)}#status{margin:12px 0;color:#bbc5df}#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}.card{min-height:130px;padding:14px;border:1px solid #303b58;border-radius:12px;background:#151b30;color:#fff}.card h2{margin:0 0 14px;font-size:17px}.actions{display:flex;flex-wrap:wrap;gap:8px}.action.download{background:#34415d}.note{color:#bbc5df;font-size:14px;margin:12px 0 20px}
   </style>
 </head>
 <body>
@@ -17,8 +17,8 @@
     </div>
   </header>
   <main>
-    <p class="note">Choose Play to open the game in its own tab. Choose Download HTML to save its single-file game.</p>
-    <div id="status" role="status" aria-live="polite">Loading game choices...</div>
+    <p class="note">Play opens the original HTML file directly. Download opens GitHub's file page with the Download Raw File button.</p>
+    <div id="status" role="status" aria-live="polite">Loading game choices…</div>
     <div id="grid"></div>
   </main>
   <script>
@@ -53,19 +53,18 @@
         const actions=document.createElement('div');
         actions.className='actions';
 
-        // Open as a top-level page: games that reject iframes can still run,
-        // and their relative URLs resolve against the game's own URL.
         const play=document.createElement('a');
         play.className='action';
         play.textContent='Play in new tab';
-        play.href=`https://cdn.jsdelivr.net/gh/${owner}/${repo}@${branch}/${encodedPath(game.path)}`;
+        play.href=`https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${encodedPath(game.path)}`;
         play.target='_blank';
         play.rel='noopener noreferrer';
 
+        // GitHub's blob page is the direct download page; it provides Download raw file.
         const download=document.createElement('a');
         download.className='action download';
-        download.textContent='Download HTML';
-        download.href=`https://github.com/${owner}/${repo}/raw/refs/heads/${branch}/${encodedPath(game.path)}?download=1`;
+        download.textContent='GitHub download page';
+        download.href=`https://github.com/${owner}/${repo}/blob/${branch}/${encodedPath(game.path)}?raw=1`;
         download.target='_blank';
         download.rel='noopener noreferrer';
 
@@ -75,7 +74,7 @@
       }
     }
 
-    async function getJson(url,timeoutMs=12000){
+    async function getJson(url,timeoutMs=15000){
       const controller=new AbortController();
       const timer=setTimeout(()=>controller.abort(),timeoutMs);
       try{
@@ -88,7 +87,7 @@
     }
 
     async function loadCatalog(){
-      status.textContent='Loading game choices from the offline folder…';
+      status.textContent='Loading game choices from GitHub…';
       try{
         let entries;
         try{
@@ -97,7 +96,7 @@
           games=entries.filter(item=>item.type==='file'&&/\.html?$/i.test(item.name))
             .map(item=>({path:'offline/'+item.name,name:gameName(item.name)}));
         }catch(contentsError){
-          const data=await getJson(`https://api.github.com/repos/${owner}/${repo}/git/trees/${branch}?recursive=1`,20000);
+          const data=await getJson(`https://api.github.com/repos/${owner}/${repo}/git/trees/${branch}?recursive=1`,25000);
           if(!Array.isArray(data.tree)) throw contentsError;
           games=data.tree.filter(item=>item.type==='blob'&&/^offline\/[^/]+\.html?$/i.test(item.path))
             .map(item=>({path:item.path,name:gameName(item.path)}));
